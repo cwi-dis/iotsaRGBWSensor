@@ -146,7 +146,7 @@ bool IotsaRGBWSensorMod::getHandler(const char *path, JsonObject& reply) {
   return true;
 }
 
-bool IotsaRGBWSensorMod::putHandler(const char *path, const JsonVariant& request, JsonObject& reply) {
+bool IotsaRGBWSensorMod::putHandler(const char *path, const JsonVariant& request, JsonObject& reply, bool *changed) {
   iotsaController.extendCurrentMode();
   bool anyChanged = false;
   JsonObject reqObj = request.as<JsonObject>();
@@ -154,7 +154,8 @@ bool IotsaRGBWSensorMod::putHandler(const char *path, const JsonVariant& request
     anyChanged = true;
   }
   if (anyChanged) configSave();
-  return anyChanged;
+  if ((anyChanged) && changed) *changed = true;
+  return true;
 }
 
 void IotsaRGBWSensorMod::lateSetup() {
