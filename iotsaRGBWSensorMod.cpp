@@ -24,32 +24,38 @@ void IotsaRGBWSensorMod::configLoad() {
 void IotsaRGBWSensorMod::configSave() {
   IotsaConfigFileSave cf("/config/rgbwsensor.cfg");
   cf.put("integrationInterval", integrationInterval);
-  _setInterval();
 }
 
-void
-IotsaRGBWSensorMod::webHandler() {
+// The integration interval, the same on the page and in the API. It is
+// rounded to what the sensor can do (40, 80, ... 1280 ms). Open to everyone
+// on the network: it is how you take a good reading, not how the device is
+// set up. Returns true if the value asked for was rounded.
+template<class Ctx> bool IotsaRGBWSensorMod::_args(Ctx& ctx) {
   iotsaController.extendCurrentMode();
-  bool anyChanged = false;
-  if( api.webService->server->hasArg("integrationInterval")) {
-    if (needsAuthentication()) return;
-    String sInterval = api.webService->server->arg("integrationInterval");
-    integrationInterval = sInterval.toInt();
-    anyChanged = true;
+  if (!ctx.arg("integrationInterval", integrationInterval, IotsaContext::Saved)) return false;
+  uint32_t asked = integrationInterval;
+  _setInterval();
+  return integrationInterval != asked;
+}
+
+#ifdef IOTSA_WITH_WEB
+void IotsaRGBWSensorMod::formHandler_args(IotsaWebContext& ctx) {
+  if (_args(ctx)) ctx.feedback("Integration interval rounded to " + String(integrationInterval) + " ms.");
+}
+
+void IotsaRGBWSensorMod::formHandler_fields(IotsaWebContext& ctx) {
+  if (ctx.includesSettings()) {
+    IotsaWebContext::Form form(ctx, "Configure");
+    ctx.showField("Integration interval (ms)", "integrationInterval", (int)integrationInterval, IotsaWebContext::Saved, "40, 80, 160, 320, 640 or 1280");
+    return;
   }
-  if (anyChanged) configSave();
-  String message = "<html><head><title>RGBW sensor module</title></head><body><h1>RGBW sensor module</h1>";
+  iotsaController.extendCurrentMode();
   _measure();
   if (error) {
-    message += "<p><em>Error: VEML6040 sensor not detected</em></p>";
+    ctx.showStatus("Error", "error", "VEML6040 sensor not detected");
+    return;
   }
-  message += "<h2>Sensor Configuration</h2>";
-  message += "<form method='get'>Integration interval (ms): <input name='integrationInterval' value='";
-  message += String(integrationInterval);
-  message += "'><input type='submit' value='Configure'></form>";
-  message += "<h2>Sensor Reading</h2>";
-  message += "<form method='get'><input type='submit' value='Refresh'></form>";
-
+  String message = "<p><a href='/rgbw'>Refresh</a></p>";
   if (r > 0.99 || g > 0.99 || b > 0.99) {
     message += "<p><em>Note:</em> Color channel over-exposed, decrease interval for better color results.</p>";
   } else
@@ -63,7 +69,7 @@ IotsaRGBWSensorMod::webHandler() {
   message += "<p>RGBW counts: R=" + String(raw_r) + ", G=" + String(raw_g) + ", B=" + String(raw_b) + ", W=" + String(raw_w) + "<br>";
   message += "RGB intensities: R=" + String(r) + ", G=" + String(g) + ", B=" + String(b) + "<br>";
   uint32_t hexColor = ((int)(r*255) << 16) | ((int)(g*255) << 8) | ((int)(b*255));
-  
+
   message += "Color 0x" + String(hexColor, 16)+ ": <svg width='40' height='40'><rect width='40' height='40' style='fill:#" + String(hexColor, HEX) + ";stroke-width:2;stroke:rgb(0,0,0)' /></svg>";
   float maxRGB = max(r, max(g, b));
   if (maxRGB == 0) maxRGB = 1;
@@ -73,9 +79,10 @@ IotsaRGBWSensorMod::webHandler() {
   message += "White intensity: W=" + String(w) + "<br>";
   message += "Color temperature: CCT=" + String(cct) + "<br>";
   message += "Ambient light level: " + String(lux) + "lux<br>";
-  message += "(Integration interval: "+ String(integrationInterval) + "ms)";
-  api.webService->server->send(200, "text/html", message);
+  message += "(Integration interval: "+ String(integrationInterval) + "ms)</p>";
+  ctx << message;
 }
+#endif // IOTSA_WITH_WEB
 
 String IotsaRGBWSensorMod::info() {
   iotsaController.extendCurrentMode();
@@ -125,37 +132,28 @@ void IotsaRGBWSensorMod::_setInterval() {
   oldIntegrationInterval = integrationInterval;
 }
 
-bool IotsaRGBWSensorMod::getHandler(const char *path, JsonObject& reply) {
+void IotsaRGBWSensorMod::getHandler(IotsaApiContext& ctx) {
   iotsaController.extendCurrentMode();
   _measure();
   if (error) {
-    reply["error"] = "no sensor";
-    return true;
+    ctx.error(503, "no sensor");
+    return;
   }
-  reply["raw_r"] = raw_r;
-  reply["raw_g"] = raw_g;
-  reply["raw_b"] = raw_b;
-  reply["raw_w"] = raw_w;
-  reply["r"] = r;
-  reply["g"] = g;
-  reply["b"] = b;
-  reply["w"] = w;
-  reply["cct"] = cct;
-  reply["lux"] = lux;
-  reply["integrationInterval"] = integrationInterval;
-  return true;
+  ctx.show("raw_r", raw_r);
+  ctx.show("raw_g", raw_g);
+  ctx.show("raw_b", raw_b);
+  ctx.show("raw_w", raw_w);
+  ctx.show("r", r);
+  ctx.show("g", g);
+  ctx.show("b", b);
+  ctx.show("w", w);
+  ctx.show("cct", cct);
+  ctx.show("lux", lux);
+  ctx.show("integrationInterval", integrationInterval);
 }
 
-bool IotsaRGBWSensorMod::putHandler(const char *path, const JsonVariant& request, JsonObject& reply, bool *changed) {
-  iotsaController.extendCurrentMode();
-  bool anyChanged = false;
-  JsonObject reqObj = request.as<JsonObject>();
-  if (getFromRequest<int>(reqObj, "integrationInterval", integrationInterval)) {
-    anyChanged = true;
-  }
-  if (anyChanged) configSave();
-  if ((anyChanged) && changed) *changed = true;
-  return true;
+void IotsaRGBWSensorMod::putHandler(IotsaApiContext& ctx) {
+  _args(ctx);
 }
 
 void IotsaRGBWSensorMod::lateSetup() {
@@ -171,9 +169,10 @@ void IotsaRGBWSensorMod::_measure() {
   raw_g = sensor.getGreen();
   raw_b = sensor.getBlue();
   raw_w = sensor.getWhite();
-  r = (float)raw_r/raw_w;
-  g = (float)raw_g/raw_w;
-  b = (float)raw_b/raw_w;
+  // In the dark W can be 0: no colour then, rather than NaN.
+  r = raw_w ? (float)raw_r/raw_w : 0;
+  g = raw_w ? (float)raw_g/raw_w : 0;
+  b = raw_w ? (float)raw_b/raw_w : 0;
   w = (float)raw_w/65536.0;
   cct = (float)sensor.getCCT();
   lux = sensor.getAmbientLight();
