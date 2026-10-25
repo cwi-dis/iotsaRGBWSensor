@@ -95,10 +95,10 @@ void IotsaRGBWSensorMod::setup() {
   if(sensor.begin()) {
     configLoad();
     error = false;
-    IFDEBUG IotsaSerial.println("VEML6040 sensor attached");
+    IOTSA_LOG_DEBUG("rgbw", "VEML6040 sensor attached");
   } else {
     error = true;
-    IFDEBUG IotsaSerial.println("VEML6040 sensor not found");
+    IOTSA_LOG("rgbw", "VEML6040 sensor not found");
   }
 }
 
@@ -177,7 +177,7 @@ void IotsaRGBWSensorMod::_measure() {
   cct = (float)sensor.getCCT();
   lux = sensor.getAmbientLight();
   nextReadingAvailable = millis() + integrationInterval;
-  IFDEBUG IotsaSerial.printf("raw_r=%d raw_g=%d raw_b=%d raw_w=%d r=%f g=%f b=%f w=%f cct=%f lux=%f\n", raw_r, raw_g, raw_b, raw_w, r, g, b, w, cct, lux);
+  IOTSA_LOG_DEBUG("rgbw", "raw_r=%d raw_g=%d raw_b=%d raw_w=%d r=%f g=%f b=%f w=%f cct=%f lux=%f", raw_r, raw_g, raw_b, raw_w, r, g, b, w, cct, lux);
 }
 
 void IotsaRGBWSensorMod::loop() {

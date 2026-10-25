@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include "iotsa.h"
 #include "iotsaBattery.h"
+#include "iotsaRunmode.h"
 #include "iotsaInput.h"
 #include "iotsaRGBWSensorMod.h"
 
@@ -33,7 +34,7 @@ bool button0Pressed() {
   const int TAP_COUNT_REBOOT=6;
   const uint32_t TAP_DURATION=1000;
 
-  IFDEBUG IotsaSerial.println("button0 pressed");
+  IOTSA_LOG_DEBUG("button", "pressed");
   iotsaController.extendCurrentMode();
   static uint32_t lastButtonTapMillis = 0;
   static int buttonTapCount = 0;
@@ -43,11 +44,11 @@ bool button0Pressed() {
     lastButtonTapMillis = now;
     buttonTapCount++;
     if (buttonTapCount == TAP_COUNT_MODE_CHANGE) {
-      IFDEBUG IotsaSerial.println("tap mode change");
+      IOTSA_LOG_DEBUG("button", "tap: mode change");
       iotsaController.allowRequestedConfigurationMode();
     }
     if (buttonTapCount == TAP_COUNT_REBOOT) {
-      IFDEBUG IotsaSerial.println("tap mode reboot");
+      IOTSA_LOG_DEBUG("button", "tap: reboot");
       iotsaController.requestReboot(1000);
     }
   } else {
@@ -61,7 +62,7 @@ bool button0Pressed() {
 void setup(void){
   application.setup();
   application.lateSetup();
-  batteryMod.setPinDisableSleep(PIN_DISABLE_SLEEP);
+  if (IotsaRunmodeMod::instance()) IotsaRunmodeMod::instance()->setPinDisableSleep(PIN_DISABLE_SLEEP);
   buttonWake.setCallback(button0Pressed);
 }
 
